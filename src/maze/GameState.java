@@ -1,3 +1,13 @@
+/**
+ * ES234317-Algorithm and Data Structures
+ * Semester Ganjil, 2026/2027
+ * Group Capstone Project
+ * Group #1
+ * 1 - 5026251156 - Bintang Alfa Pramudya
+ * 2 - 5026251098 - Muhammad Lutfi Aqil Hibatullah
+ * 3 - 5026241169 - Muhammad Fairuz Ahnaf
+ */
+
 package maze;
 
 import java.util.List;
