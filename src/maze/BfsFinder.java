@@ -25,7 +25,12 @@ import java.util.Map;
 public final class BfsFinder implements PathFinder {
     @Override
     public List<Cell> path(Maze maze, Cell from, Cell to) {
-        if (!maze.open(from) || !maze.open(to)) return List.of();
+        return path(maze, from, to, false);
+    }
+
+    @Override
+    public List<Cell> path(Maze maze, Cell from, Cell to, boolean pressureDoorOpen) {
+        if (!maze.open(from, pressureDoorOpen) || !maze.open(to, pressureDoorOpen)) return List.of();
         if (from.equals(to)) return List.of(from);
 
         // A cell is discovered exactly when it has an entry in parent.
@@ -38,7 +43,7 @@ public final class BfsFinder implements PathFinder {
         while (!queue.isEmpty()) {
             Cell current = queue.removeFirst();
             if (current.equals(to)) return rebuild(parent, from, to);
-            for (Cell next : maze.neighbours(current)) {
+            for (Cell next : maze.neighbours(current, pressureDoorOpen)) {
                 if (parent.containsKey(next)) continue; // keep the first parent
                 parent.put(next, current);              // mark on discovery, not on removal
                 queue.addLast(next);

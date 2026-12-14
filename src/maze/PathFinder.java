@@ -15,4 +15,12 @@ import java.util.List;
 public interface PathFinder {
     /** Both endpoints are open. Include both endpoints; empty means unreachable. */
     List<Cell> path(Maze maze, Cell from, Cell to);
+
+    /** Same search with the given pressure-door state. */
+    default List<Cell> path(Maze maze, Cell from, Cell to, boolean pressureDoorOpen) {
+        if (maze.hasPressureGate()) {
+            throw new UnsupportedOperationException("This path finder does not support pressure gates.");
+        }
+        return path(maze, from, to);
+    }
 }

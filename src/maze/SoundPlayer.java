@@ -49,10 +49,10 @@ public class SoundPlayer {
 
         Cue(String fileName) { this.fileName = fileName; }
 
-        String fileName() { return fileName; }
+        public String fileName() { return fileName; }
     }
 
-    static final float RATE = 44100f;
+    public static final float RATE = 44100f;
     private static final int MAX_OVERLAP = 8;
 
     private static final class Sample {
@@ -91,7 +91,7 @@ public class SoundPlayer {
     }
 
     /** @param dir folder with the optional WAV files, or null; @param audio false = never play */
-    SoundPlayer(Path dir, boolean audio) {
+    public SoundPlayer(Path dir, boolean audio) {
         this.audio = audio;
         for (Cue cue : Cue.values()) {
             Sample fromDisk = dir == null ? null : load(dir.resolve(cue.fileName() + ".wav"));
@@ -266,13 +266,13 @@ public class SoundPlayer {
 
     // ---- accessors for maze.Checks -----------------------------------------------------------
 
-    boolean fromFile(Cue cue) { return samples.get(cue).fromFile; }
+    public boolean fromFile(Cue cue) { return samples.get(cue).fromFile; }
 
-    byte[] sampleData(Cue cue) { return samples.get(cue).data; }
+    public byte[] sampleData(Cue cue) { return samples.get(cue).data; }
 
-    AudioFormat sampleFormat(Cue cue) { return samples.get(cue).format; }
+    public AudioFormat sampleFormat(Cue cue) { return samples.get(cue).format; }
 
-    boolean hasMusic() { return music != null; }
+    public boolean hasMusic() { return music != null; }
 
-    List<String> warnings() { return warnings; }
+    public List<String> warnings() { return warnings; }
 }

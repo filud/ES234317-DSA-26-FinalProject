@@ -8,7 +8,11 @@
  * 3 - 5026241169 - Muhammad Fairuz Ahnaf
  */
 
-package maze;
+package maze.boss;
+
+import maze.Cell;
+import maze.Maze;
+import maze.PathFinder;
 
 import java.util.List;
 
@@ -17,6 +21,7 @@ public final class GameState {
     private final PathFinder finder;
     private Cell player;
     private int moves;
+    private boolean lost;
 
     public GameState(Maze maze, PathFinder finder) {
         this.maze = maze;
@@ -28,10 +33,17 @@ public final class GameState {
     public Cell player() { return player; }
     public int moves() { return moves; }
     public boolean won() { return player.equals(maze.exit()); }
+    public boolean lost() { return lost; }
+    public boolean active() { return !won() && !lost; }
+
+    public void lose() {
+        if (!won()) lost = true;
+    }
 
     public void reset() {
         player = maze.start();
         moves = 0;
+        lost = false;
     }
 
     /**
@@ -42,7 +54,7 @@ public final class GameState {
      * unchanged.
      */
     public boolean move(int dr, int dc) {
-        if (won()) return false;
+        if (!active()) return false;
         Cell target = player.offset(dr, dc);
         if (!maze.neighbours(player).contains(target)) return false;
         player = target;
