@@ -8,7 +8,10 @@
  * 3 - 5026241169 - Muhammad Fairuz Ahnaf
  */
 
-package maze;
+package maze.coop;
+
+import maze.Cell;
+import maze.Maze;
 
 import java.awt.BasicStroke;
 import java.awt.Color;
@@ -51,10 +54,13 @@ final class BoardView extends JPanel {
     private static final Color WALL_BOTTOM = new Color(0x3B3194);
     private static final Color FLASH = new Color(0xFF5470);
     private static final Color TRAIL = new Color(0x2DD4BF);
-    private static final Color HINT = new Color(0xFBBF24);
+    private static final Color HINT_PLAYER_ONE = new Color(0x7DD3FC);
+    private static final Color HINT_PLAYER_TWO = new Color(0xFB923C);
     private static final Color EXIT = new Color(0x34D399);
     private static final Color PLAYER_LIGHT = new Color(0x9CC9FF);
     private static final Color PLAYER_DARK = new Color(0x2457E6);
+    private static final Color PLAYER_TWO_LIGHT = new Color(0xFFD08A);
+    private static final Color PLAYER_TWO_DARK = new Color(0xEA580C);
     private static final Color[] CONFETTI = {
         new Color(0xFBBF24), new Color(0x34D399), new Color(0x60A5FA), new Color(0xF472B6), new Color(0xA78BFA)};
 
@@ -71,12 +77,17 @@ final class BoardView extends JPanel {
     private final List<Particle> particles = new ArrayList<>();
 
     private Cell hint;
+    private int hintPlayer = GameState.PLAYER_ONE;
     private double time;           // simulated seconds
     private double introStart;
     private double px, py;         // displayed player position in cell units (row, col of its top-left)
     private int faceDr, faceDc = 1;
+    private double p2x, p2y;
+    private int p2FaceDr, p2FaceDc = 1;
     private double bumpStart = -10;
     private int bumpDr, bumpDc;
+    private double p2BumpStart = -10;
+    private int p2BumpDr, p2BumpDc;
     private Cell flashCell;
     private double flashStart = -10;
     private double shakeStart = -10;
@@ -91,36 +102,52 @@ final class BoardView extends JPanel {
         this.game = game;
         setOpaque(false);
         Maze maze = game.maze();
-        setPreferredSize(new Dimension(Math.max(560, maze.width() * 64 + 24), Math.max(300, maze.height() * 64 + 24)));
+        // same limit as the other games: big mazes get smaller squares instead of a window taller than the screen
+        setPreferredSize(new Dimension(Math.max(560, Math.min(900, maze.width() * 64 + 24)),
+                Math.max(300, Math.min(520, maze.height() * 64 + 24))));
         timer = new Timer(16, event -> tick());
         onReset();
     }
 
     // ---- events from the controller -------------------------------------------------------------
 
-    void setHint(Cell hint) {
+    void setHint(Cell hint, int playerNumber) {
         this.hint = hint;
+        hintPlayer = playerNumber;
     }
 
     /** The player has just moved from {@code from} to the current position by (dr, dc). */
-    void onMoved(Cell from, int dr, int dc) {
-        faceDr = dr;
-        faceDc = dc;
-        visited.add(game.player());
+    void onMoved(int playerNumber, Cell from, int dr, int dc) {
+        if (playerNumber == GameState.PLAYER_ONE) {
+            faceDr = dr;
+            faceDc = dc;
+        } else {
+            p2FaceDr = dr;
+            p2FaceDc = dc;
+        }
+        visited.add(game.player(playerNumber));
         for (int i = 0; i < 4; i++) {
             spawn(from.col() + 0.5, from.row() + 0.5, rnd(-0.8, 0.8), rnd(-0.8, 0.8), 0.35, 0.07, Color.LIGHT_GRAY, true);
         }
     }
 
     /** The player tried to move by (dr, dc) and was blocked. */
-    void onBump(int dr, int dc) {
+    void onBump(int playerNumber, int dr, int dc) {
         bumpEvents++;
-        bumpStart = time;
-        bumpDr = dr;
-        bumpDc = dc;
-        faceDr = dr;
-        faceDc = dc;
-        Cell p = game.player();
+        if (playerNumber == GameState.PLAYER_ONE) {
+            bumpStart = time;
+            bumpDr = dr;
+            bumpDc = dc;
+            faceDr = dr;
+            faceDc = dc;
+        } else {
+            p2BumpStart = time;
+            p2BumpDr = dr;
+            p2BumpDc = dc;
+            p2FaceDr = dr;
+            p2FaceDc = dc;
+        }
+        Cell p = game.player(playerNumber);
         Cell target = p.offset(dr, dc);
         Maze maze = game.maze();
         boolean inside = target.row() >= 0 && target.row() < maze.height()
@@ -139,9 +166,16 @@ final class BoardView extends JPanel {
 
     void onWin() {
         winStart = time;
-        Cell exit = game.maze().exit();
+        Maze maze = game.maze();
+        spawnConfetti(maze.finish(GameState.PLAYER_ONE));
+        if (!maze.finish(GameState.PLAYER_ONE).equals(maze.finish(GameState.PLAYER_TWO))) {
+            spawnConfetti(maze.finish(GameState.PLAYER_TWO));
+        }
+    }
+
+    private void spawnConfetti(Cell finish) {
         for (int i = 0; i < 120; i++) {
-            Particle q = spawn(exit.col() + 0.5, exit.row() + 0.5, rnd(-3.5, 3.5), rnd(-7, -2),
+            Particle q = spawn(finish.col() + 0.5, finish.row() + 0.5, rnd(-3.5, 3.5), rnd(-7, -2),
                     rnd(1.8, 2.8), rnd(0.07, 0.14), CONFETTI[random.nextInt(CONFETTI.length)], false);
             q.rot = rnd(0, Math.PI * 2);
             q.vr = rnd(-9, 9);
@@ -150,16 +184,24 @@ final class BoardView extends JPanel {
 
     void onReset() {
         Cell start = game.player();
+        Cell startTwo = game.player(GameState.PLAYER_TWO);
         px = start.col();
         py = start.row();
+        p2x = startTwo.col();
+        p2y = startTwo.row();
         faceDr = 0;
         faceDc = 1;
+        p2FaceDr = 0;
+        p2FaceDc = 1;
+        hintPlayer = GameState.PLAYER_ONE;
         visited.clear();
         visited.add(start);
+        visited.add(startTwo);
         particles.clear();
         hint = null;
         flashCell = null;
         bumpStart = -10;
+        p2BumpStart = -10;
         shakeStart = -10;
         winStart = -1;
         introStart = time;
@@ -191,9 +233,12 @@ final class BoardView extends JPanel {
     void step(double dt) {
         time += dt;
         Cell p = game.player();
+        Cell p2 = game.player(GameState.PLAYER_TWO);
         double follow = 1 - Math.exp(-dt * 22); // time-based smoothing: frame-rate independent glide
         px += (p.col() - px) * follow;
         py += (p.row() - py) * follow;
+        p2x += (p2.col() - p2x) * follow;
+        p2y += (p2.row() - p2y) * follow;
         for (Iterator<Particle> it = particles.iterator(); it.hasNext();) {
             Particle q = it.next();
             q.age += dt;
@@ -273,14 +318,36 @@ final class BoardView extends JPanel {
         g.setPaint(new GradientPaint(0f, (float) oy, new Color(0x151A3A), 0f, (float) (oy + bh), VOID));
         g.fill(new RoundRectangle2D.Double(ox - 8, oy - 8, bw + 16, bh + 16, 26, 26));
 
-        paintFloor(g, maze);
+        paintFloor(g, maze, game.pressureDoorOpen());
+        if (maze.hasPressureGate()) {
+            paintPressureButton(g, maze.pressureButton(),
+                    game.pressureButtonPressed(maze.pressureButton()), new Color(0xF59E0B));
+            if (maze.companionButton() != null) {
+                paintPressureButton(g, maze.companionButton(),
+                        game.pressureButtonPressed(maze.companionButton()), new Color(0x60A5FA));
+            }
+            paintPressureDoor(g, maze.pressureDoor(), game.pressureDoorOpen());
+        }
         paintTrail(g);
-        paintStart(g, maze.start());
-        paintExit(g, maze.exit());
+        paintStart(g, maze.start(GameState.PLAYER_ONE), PLAYER_LIGHT);
+        if (!maze.start(GameState.PLAYER_ONE).equals(maze.start(GameState.PLAYER_TWO))) {
+            paintStart(g, maze.start(GameState.PLAYER_TWO), PLAYER_TWO_LIGHT);
+        }
+        Cell finishOne = maze.finish(GameState.PLAYER_ONE);
+        Cell finishTwo = maze.finish(GameState.PLAYER_TWO);
+        if (finishOne.equals(finishTwo)) {
+            paintFinish(g, finishOne, EXIT);
+        } else {
+            paintFinish(g, finishOne, PLAYER_DARK);
+            paintFinish(g, finishTwo, PLAYER_TWO_DARK);
+        }
         paintHint(g);
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
-                if (!maze.open(new Cell(r, c))) paintWall(g, r, c);
+                Cell cell = new Cell(r, c);
+                if (!maze.isPressureDoor(cell) && !maze.open(cell, game.pressureDoorOpen())) {
+                    paintWall(g, r, c);
+                }
             }
         }
         paintPlayer(g);
@@ -288,10 +355,10 @@ final class BoardView extends JPanel {
         if (winStart >= 0) paintVictory(g, bw, bh);
     }
 
-    private void paintFloor(Graphics2D g, Maze maze) {
+    private void paintFloor(Graphics2D g, Maze maze, boolean pressureDoorOpen) {
         for (int r = 0; r < maze.height(); r++) {
             for (int c = 0; c < maze.width(); c++) {
-                if (!maze.open(new Cell(r, c))) continue;
+                if (!maze.open(new Cell(r, c), pressureDoorOpen)) continue;
                 g.setColor(((r + c) & 1) == 0 ? FLOOR_A : FLOOR_B);
                 g.fill(tile(r, c, 0.04, 0.2));
             }
@@ -305,49 +372,91 @@ final class BoardView extends JPanel {
             i++;
             g.setColor(alpha(TRAIL, 26));
             g.fill(tile(cell.row(), cell.col(), 0.04, 0.2));
-            if (cell.equals(game.player())) continue;
+            if (cell.equals(game.player()) || cell.equals(game.player(GameState.PLAYER_TWO))) continue;
             double r = cs * 0.07;
             g.setColor(alpha(TRAIL, 60 + 120 * i / n)); // older footprints are fainter
             g.fill(new Ellipse2D.Double(cx(cell.col()) - r, cy(cell.row()) - r, 2 * r, 2 * r));
         }
     }
 
-    private void paintStart(Graphics2D g, Cell start) {
+    private void paintStart(Graphics2D g, Cell start, Color color) {
         double r = cs * 0.27;
-        g.setColor(alpha(PLAYER_LIGHT, 110));
+        g.setColor(alpha(color, 140));
         g.setStroke(new BasicStroke((float) (cs * 0.035), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f,
                 new float[] {(float) (cs * 0.07), (float) (cs * 0.07)}, 0f));
         g.draw(new Ellipse2D.Double(cx(start.col()) - r, cy(start.row()) - r, 2 * r, 2 * r));
         g.setStroke(new BasicStroke(1f));
     }
 
-    private void paintExit(Graphics2D g, Cell exit) {
-        double x = cx(exit.col());
-        double y = cy(exit.row());
+    private void paintFinish(Graphics2D g, Cell finish, Color color) {
+        double x = cx(finish.col());
+        double y = cy(finish.row());
         double pulse = 0.5 + 0.5 * Math.sin(time * 3);
         double glow = cs * (0.62 + 0.10 * pulse);
         g.setPaint(new RadialGradientPaint(new Point2D.Double(x, y), (float) glow, new float[] {0f, 1f},
-                new Color[] {alpha(EXIT, 190), alpha(EXIT, 0)}));
+                new Color[] {alpha(color, 190), alpha(color, 0)}));
         g.fill(new Ellipse2D.Double(x - glow, y - glow, glow * 2, glow * 2));
         double ring = cs * 0.27;
-        g.setColor(EXIT);
+        g.setColor(color);
         g.setStroke(new BasicStroke((float) (cs * 0.06), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f,
                 new float[] {(float) (cs * 0.12), (float) (cs * 0.09)}, (float) (time * cs * 0.3)));
         g.draw(new Ellipse2D.Double(x - ring, y - ring, ring * 2, ring * 2));
         g.setStroke(new BasicStroke(1f));
         double core = cs * 0.15 * (0.9 + 0.2 * pulse);
-        g.setColor(new Color(0xD1FAE5));
+        g.setColor(color.brighter());
         g.fill(new Ellipse2D.Double(x - core, y - core, core * 2, core * 2));
+    }
+
+    private void paintPressureButton(Graphics2D g, Cell button, boolean pressed, Color base) {
+        double x = cx(button.col());
+        double y = cy(button.row());
+        double radius = cs * (pressed ? 0.28 : 0.23);
+        g.setColor(new Color(0, 0, 0, 100));
+        g.fill(new Ellipse2D.Double(x - radius, y - radius + cs * 0.05, radius * 2, radius * 2));
+        g.setColor(pressed ? new Color(0x34D399) : base);
+        g.fill(new Ellipse2D.Double(x - radius, y - radius, radius * 2, radius * 2));
+        g.setColor(pressed ? new Color(0xD1FAE5) : new Color(0xFEF3C7));
+        g.setStroke(new BasicStroke((float) Math.max(1.5, cs * 0.035)));
+        g.draw(new Ellipse2D.Double(x - radius * 0.58, y - radius * 0.58,
+                radius * 1.16, radius * 1.16));
+        g.setStroke(new BasicStroke(1f));
+    }
+
+    private void paintPressureDoor(Graphics2D g, Cell door, boolean open) {
+        double inset = cs * 0.12;
+        double x = ox + door.col() * cs + inset;
+        double y = oy + door.row() * cs + inset;
+        double size = cs - 2 * inset;
+        if (open) {
+            g.setColor(alpha(new Color(0x34D399), 95));
+            g.fill(new RoundRectangle2D.Double(x, y, size, size, cs * 0.16, cs * 0.16));
+            g.setColor(new Color(0x6EE7B7));
+            g.setStroke(new BasicStroke((float) Math.max(1.5, cs * 0.045)));
+            g.draw(new RoundRectangle2D.Double(x, y, size, size, cs * 0.16, cs * 0.16));
+        } else {
+            g.setColor(new Color(0x7F1D1D));
+            g.fill(new RoundRectangle2D.Double(x, y, size, size, cs * 0.16, cs * 0.16));
+            g.setColor(new Color(0xF87171));
+            g.setStroke(new BasicStroke((float) Math.max(1.5, cs * 0.045)));
+            g.drawLine((int) (x + size * 0.25), (int) (y + size * 0.18),
+                    (int) (x + size * 0.25), (int) (y + size * 0.82));
+            g.drawLine((int) (x + size * 0.5), (int) (y + size * 0.18),
+                    (int) (x + size * 0.5), (int) (y + size * 0.82));
+            g.drawLine((int) (x + size * 0.75), (int) (y + size * 0.18),
+                    (int) (x + size * 0.75), (int) (y + size * 0.82));
+        }
+        g.setStroke(new BasicStroke(1f));
     }
 
     private void paintHint(Graphics2D g) {
         if (hint == null) return;
-        Cell p = game.player();
+        Cell p = game.player(hintPlayer);
+        Color hintColor = hintColor(hintPlayer);
         double pulse = 0.5 + 0.5 * Math.sin(time * 5);
         RoundRectangle2D tile = tile(hint.row(), hint.col(), 0.04, 0.2);
-        g.setColor(alpha(HINT, (int) (60 + 70 * pulse)));
+        g.setColor(alpha(hintColor, (int) (60 + 70 * pulse)));
         g.fill(tile);
-        g.setColor(alpha(HINT, 210));
+        g.setColor(alpha(hintColor, 210));
         g.setStroke(new BasicStroke((float) (cs * 0.05)));
         g.draw(tile);
         g.setStroke(new BasicStroke(1f));
@@ -364,8 +473,14 @@ final class BoardView extends JPanel {
         arrow.lineTo(x - dx * s * 0.6 - dy * s, y - dy * s * 0.6 + dx * s);
         arrow.lineTo(x - dx * s * 0.6 + dy * s, y - dy * s * 0.6 - dx * s);
         arrow.closePath();
-        g.setColor(HINT);
+        g.setColor(hintColor);
         g.fill(arrow);
+    }
+
+    static Color hintColor(int playerNumber) {
+        if (playerNumber == GameState.PLAYER_ONE) return HINT_PLAYER_ONE;
+        if (playerNumber == GameState.PLAYER_TWO) return HINT_PLAYER_TWO;
+        throw new IllegalArgumentException("Player number must be 1 or 2.");
     }
 
     private void paintWall(Graphics2D g, int r, int c) {
@@ -384,7 +499,8 @@ final class BoardView extends JPanel {
                 jy = Math.cos(ft * 90) * flash * cs * 0.03;
             }
         }
-        double near = clamp(1.7 - Math.hypot(px - c, py - r), 0, 1); // walls glow when the player is close
+        double near = clamp(1.7 - Math.min(Math.hypot(px - c, py - r),
+                Math.hypot(p2x - c, p2y - r)), 0, 1);
         double size = (cs * 0.92) * scale * (1 + 0.04 * near);
         double x = cx(c) + jx;
         double y = cy(r) + jy;
@@ -406,23 +522,34 @@ final class BoardView extends JPanel {
     }
 
     private void paintPlayer(Graphics2D g) {
-        double bt = (time - bumpStart) / 0.22;
+        Cell p1 = game.player();
+        Cell p2 = game.player(GameState.PLAYER_TWO);
+        double offset = p1.equals(p2) ? cs * 0.14 : 0;
+        paintPlayer(g, px, py, p1, faceDr, faceDc, bumpStart, bumpDr, bumpDc,
+                PLAYER_LIGHT, PLAYER_DARK, -offset);
+        paintPlayer(g, p2x, p2y, p2, p2FaceDr, p2FaceDc, p2BumpStart, p2BumpDr, p2BumpDc,
+                PLAYER_TWO_LIGHT, PLAYER_TWO_DARK, offset);
+    }
+
+    private void paintPlayer(Graphics2D g, double xPos, double yPos, Cell player,
+            int lookDr, int lookDc, double playerBumpStart, int playerBumpDr, int playerBumpDc,
+            Color light, Color dark, double offset) {
+        double bt = (time - playerBumpStart) / 0.22;
         double bump = (bt >= 0 && bt < 1) ? Math.sin(bt * Math.PI) * 0.2 : 0;
-        double x = ox + (px + 0.5 + bumpDc * bump) * cs;
-        double y = oy + (py + 0.5 + bumpDr * bump) * cs;
-        Cell p = game.player();
-        double remaining = Math.hypot(p.col() - px, p.row() - py);
-        double stretch = 1 + Math.min(0.3, remaining * 0.45); // stretches while gliding
+        double x = ox + (xPos + 0.5) * cs + offset + playerBumpDc * bump * cs;
+        double y = oy + (yPos + 0.5) * cs + playerBumpDr * bump * cs;
+        double remaining = Math.hypot(player.col() - xPos, player.row() - yPos);
+        double stretch = 1 + Math.min(0.3, remaining * 0.45);
         double breathe = 1 + 0.035 * Math.sin(time * 3.2);
         double r = cs * 0.3 * breathe;
-        boolean horizontal = Math.abs(p.col() - px) >= Math.abs(p.row() - py);
+        boolean horizontal = Math.abs(player.col() - xPos) >= Math.abs(player.row() - yPos);
         double w = horizontal ? r * stretch : r / Math.sqrt(stretch);
         double h = horizontal ? r / Math.sqrt(stretch) : r * stretch;
 
         g.setColor(new Color(0, 0, 0, 80));
         g.fill(new Ellipse2D.Double(x - r * 0.9, y + r * 0.55, r * 1.8, r * 0.6));
         g.setPaint(new RadialGradientPaint(new Point2D.Double(x - w * 0.35, y - h * 0.4),
-                (float) (Math.max(w, h) * 1.8), new float[] {0f, 1f}, new Color[] {PLAYER_LIGHT, PLAYER_DARK}));
+                (float) (Math.max(w, h) * 1.8), new float[] {0f, 1f}, new Color[] {light, dark}));
         Ellipse2D body = new Ellipse2D.Double(x - w, y - h, w * 2, h * 2);
         g.fill(body);
         g.setColor(alpha(Color.WHITE, 120));
@@ -430,14 +557,14 @@ final class BoardView extends JPanel {
         g.draw(body);
         g.setStroke(new BasicStroke(1f));
 
-        double fx = faceDc;
-        double fy = faceDr;
+        double fx = lookDc;
+        double fy = lookDr;
         double ex = x + fx * r * 0.28;
         double ey = y + fy * r * 0.28;
         double sep = r * 0.38;
         double er = r * 0.24;
         double pr = er * 0.52;
-        for (int side = -1; side <= 1; side += 2) { // two eyes, looking where the player last moved
+        for (int side = -1; side <= 1; side += 2) {
             double ax = ex - fy * sep * side;
             double ay = ey + fx * sep * side;
             g.setColor(Color.WHITE);
@@ -487,7 +614,7 @@ final class BoardView extends JPanel {
         if (f < 1) return;
 
         int moves = game.moves();
-        String title = "You escaped!";
+        String title = "Both players finished!";
         String sub = "in " + moves + (moves == 1 ? " move" : " moves") + "   -   press R to play again";
         int titleSize = (int) clamp(cs * 0.5, 16, 38);
         int subSize = (int) clamp(cs * 0.2, 11, 16);
